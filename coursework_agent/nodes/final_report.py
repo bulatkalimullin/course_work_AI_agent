@@ -18,6 +18,11 @@ async def final_report_node(state: CourseworkState, deps: RuntimeDeps) -> Course
         "fallback_uses": deps.stats.fallback_uses,
         "recursion_blocks": deps.stats.recursion_blocks,
         "output_docx_path": state.get("output_docx_path", ""),
+        "docx_quality_before": state.get("docx_quality_before", {}),
+        "docx_quality_after": state.get("docx_quality_after", {}),
+        "docx_issues": state.get("docx_issues", []),
+        "docx_fixes_applied": state.get("docx_fixes_applied", []),
+        "docx_recolored_runs": state.get("docx_quality_after", {}).get("recolored_runs", 0),
     }
     return state
 

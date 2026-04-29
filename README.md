@@ -1,75 +1,75 @@
-# Coursework Agent (FastAPI + LangGraph + WebSocket)
+# Coursework Agent
 
-Сервис для генерации курсовых работ с live-трассировкой выполнения графа в веб-интерфейсе.
+FastAPI + LangGraph сервис генерации курсовых работ с WebSocket-трассировкой, экспортом в DOCX и проверкой форматирования по ГОСТ.
 
-## Возможности
+## Архитектура
 
-- Генерация курсовой через `LangGraph`.
-- WebSocket-канал с событиями выполнения (`node.started`, `trace.state_diff`, `quality.updated`, `run.completed`).
-- Ограничение `single_active_run` (один активный run на сессию).
-- Экспорт результата в `.docx`.
-- Управление целевым объемом документа (20-50 страниц).
+- `app` — FastAPI backend + WebSocket.
+- `postgres+pgvector` — векторное хранилище (инфраструктурно готово).
+- `redis` — state backend для запуска и координации.
 
-## Структура
-
-- `coursework_agent/app.py` - FastAPI app, HTTP и WebSocket endpoints.
-- `coursework_agent/graph/` - state + сборка графа.
-- `coursework_agent/nodes/` - ноды пайплайна.
-- `coursework_agent/services/` - LLM клиент, quality evaluator, docx exporter и т.д.
-- `static/index.html` - single-page UI для запуска и мониторинга run.
-
-## Быстрый старт
-
-1. Создай виртуальное окружение и установи зависимости:
+## Быстрый старт (локально, без Docker)
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+cp .env-example .env
+python run_server.py
 ```
 
-2. Создай `.env` из примера:
+UI: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+
+## Запуск через Docker
+
+1. Подготовь `.env`:
 
 ```bash
 cp .env-example .env
 ```
 
-3. Заполни обязательные переменные в `.env`:
-
-- `YANDEX_OAUTH_TOKEN`
-- `YANDEX_FOLDER_ID`
-- `API_MODEL_API`
-- `API_MODEL_URI`
-
-4. Запусти сервер:
+2. Подними стек:
 
 ```bash
-python run_server.py
+docker compose up --build
 ```
 
-5. Открой UI:
+Сервисы:
+- `app` — порт `8000`
+- `postgres` — порт `5432`
+- `redis` — порт `6379`
 
-- [http://127.0.0.1:8000](http://127.0.0.1:8000)
+## Упаковка (exe/deb/AppImage/macOS)
+
+Используется `PyInstaller` + platform scripts:
+
+- `scripts/build_exe.sh`
+- `scripts/build_deb.sh`
+- `scripts/build_appimage.sh`
+- `scripts/build_macos.sh`
+- `scripts/build_all.sh`
+
+## Документация
+
+- `docs/ENV_SETUP.md` — подробный разбор `.env` и откуда брать значения.
+- `docs/DEPLOYMENT.md` — Docker/инфраструктура, healthchecks, pgvector.
+- `docs/PACKAGING.md` — сборка `exe/deb/AppImage/macOS`.
 
 ## API
 
 ### HTTP
-
-- `POST /coursework/generate` - запуск генерации через HTTP.
-- `POST /chat/message` - простой chat endpoint.
+- `POST /coursework/generate`
+- `POST /chat/message`
 
 ### WebSocket
+- `WS /ws/coursework/{session_id}`
 
-- `WS /ws/coursework/{session_id}` - управление run и получение trace.
-
-#### Клиент -> сервер
-
+Client -> server:
 - `run.start`
 - `run.cancel`
 - `chat.ask`
 
-#### Сервер -> клиент
-
+Server -> client:
 - `run.accepted`, `run.rejected_active`
 - `node.started`, `node.finished`, `node.error`
 - `trace.state_diff`, `trace.retry`, `trace.fallback`, `trace.recursion_block`, `trace.volume_progress`

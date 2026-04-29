@@ -5,7 +5,9 @@ from coursework_agent.nodes.chapter_writer import chapter_writer_node
 from coursework_agent.nodes.citation_formatter import citation_formatter_node
 from coursework_agent.nodes.collect_input import collect_input_node
 from coursework_agent.nodes.decompose_task import decompose_task_node
+from coursework_agent.nodes.docx_format_fix import docx_format_fix_node
 from coursework_agent.nodes.docx_export import docx_export_node
+from coursework_agent.nodes.docx_quality_audit import docx_quality_audit_node
 from coursework_agent.nodes.evidence_filter import evidence_filter_node
 from coursework_agent.nodes.fact_check import fact_check_node
 from coursework_agent.nodes.fallback_model import fallback_model_node
@@ -27,7 +29,9 @@ __all__ = [
     "citation_formatter_node",
     "collect_input_node",
     "decompose_task_node",
+    "docx_format_fix_node",
     "docx_export_node",
+    "docx_quality_audit_node",
     "evidence_filter_node",
     "fact_check_node",
     "fallback_model_node",

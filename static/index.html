@@ -19,6 +19,7 @@
     }
     .chat { height: 50vh; overflow: auto; }
     .trace { height: 50vh; overflow: auto; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 10px; font-family: monospace; font-size: 12px; }
+    .preview { height: 50vh; overflow: auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
     .field { margin-bottom: 8px; }
     .field label { display: block; margin-bottom: 4px; font-size: 13px; color: #374151; }
     .field input, .field textarea {
@@ -46,6 +47,11 @@
     .bubble { border-radius: 10px; padding: 8px 10px; background: #eef2ff; white-space: pre-wrap; }
     .status { margin-top: 8px; font-size: 13px; color: #1d4ed8; }
     .docx { margin-top: 8px; font-size: 13px; color: #065f46; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+    .tab-btn { padding: 6px 10px; border-radius: 8px; border: 1px solid #d1d5db; background: #f8fafc; color: #111827; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: #111827; color: #fff; border-color: #111827; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
     @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -86,13 +92,23 @@
         <div id="statusBox" class="status">Статус: не запущено</div>
         <div id="qualityBox" class="status">Quality: -</div>
         <div id="volumeBox" class="status">Volume: -</div>
+        <div id="docxAuditBox" class="status">DOCX Audit: -</div>
         <div id="docxBox" class="docx">Docx: -</div>
       </section>
       <section class="panel">
         <div id="chatBox" class="chat"></div>
       </section>
       <section class="panel" style="grid-column: 1 / -1;">
-        <div id="traceBox" class="trace"></div>
+        <div class="tabs">
+          <button id="traceTabBtn" class="tab-btn active" type="button">Трейс</button>
+          <button id="previewTabBtn" class="tab-btn" type="button">Превью</button>
+        </div>
+        <div id="tracePanel" class="tab-panel active">
+          <div id="traceBox" class="trace"></div>
+        </div>
+        <div id="previewPanel" class="tab-panel">
+          <div id="previewBox" class="preview">Здесь будет текст превью после завершения run.</div>
+        </div>
       </section>
     </div>
     <div class="hint">Один активный run на сессию. Повторный старт получит rejected_active.</div>
@@ -105,6 +121,11 @@
 
     const chatBox = document.getElementById("chatBox");
     const traceBox = document.getElementById("traceBox");
+    const previewBox = document.getElementById("previewBox");
+    const traceTabBtn = document.getElementById("traceTabBtn");
+    const previewTabBtn = document.getElementById("previewTabBtn");
+    const tracePanel = document.getElementById("tracePanel");
+    const previewPanel = document.getElementById("previewPanel");
     const startBtn = document.getElementById("startBtn");
     const cancelBtn = document.getElementById("cancelBtn");
     const topicInput = document.getElementById("topicInput");
@@ -115,6 +136,7 @@
     const statusBox = document.getElementById("statusBox");
     const qualityBox = document.getElementById("qualityBox");
     const volumeBox = document.getElementById("volumeBox");
+    const docxAuditBox = document.getElementById("docxAuditBox");
     const docxBox = document.getElementById("docxBox");
     let activeRunId = "";
 
@@ -136,6 +158,14 @@
       traceBox.scrollTop = traceBox.scrollHeight;
     }
 
+    function activateTab(tab) {
+      const showTrace = tab === "trace";
+      traceTabBtn.classList.toggle("active", showTrace);
+      previewTabBtn.classList.toggle("active", !showTrace);
+      tracePanel.classList.toggle("active", showTrace);
+      previewPanel.classList.toggle("active", !showTrace);
+    }
+
     ws.onopen = () => {
       statusBox.textContent = "Статус: websocket connected";
       addMessage("assistant", "WebSocket подключен. Можно запускать граф.");
@@ -154,10 +184,22 @@
       } else if (event.type === "run.completed") {
         statusBox.textContent = `Статус: run ${event.run_id} завершен`;
         const path = event.payload.output_docx_path || "-";
+        const previewText = event.payload.preview_text || "";
         docxBox.textContent = `Docx: ${path}`;
+        const report = event.payload.report || {};
+        const beforeScore = report.docx_quality_before?.score_0_100;
+        const afterScore = report.docx_quality_after?.score_0_100;
+        const fixesCount = (report.docx_fixes_applied || []).length;
+        const colorBefore = report.docx_quality_before?.checks?.text_color?.violations_count;
+        const colorAfter = report.docx_quality_after?.checks?.text_color?.violations_count;
+        const recoloredRuns = report.docx_recolored_runs ?? 0;
+        if (beforeScore !== undefined || afterScore !== undefined) {
+          docxAuditBox.textContent = `DOCX Audit: before=${beforeScore ?? "-"} / after=${afterScore ?? "-"} / fixes=${fixesCount} / colorViolations=${colorBefore ?? "-" }->${colorAfter ?? "-"} / recoloredRuns=${recoloredRuns}`;
+        }
         if (event.payload.pages_estimate !== undefined) {
           volumeBox.textContent = `Volume: ${event.payload.pages_estimate} стр. (оценка)`;
         }
+        previewBox.textContent = previewText || "Превью пустое.";
         addMessage("assistant", `Run завершен.\nDocx: ${path}`);
       } else if (event.type === "run.failed") {
         statusBox.textContent = `Статус: ошибка run ${event.run_id}`;
@@ -192,6 +234,9 @@
     cancelBtn.addEventListener("click", () => {
       ws.send(JSON.stringify({ type: "run.cancel", payload: { run_id: activeRunId } }));
     });
+
+    traceTabBtn.addEventListener("click", () => activateTab("trace"));
+    previewTabBtn.addEventListener("click", () => activateTab("preview"));
 
     addMessage("assistant", "Подготовь тему и нажми 'Старт run'.");
   </script>

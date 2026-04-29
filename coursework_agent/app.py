@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -30,7 +31,25 @@ logging.basicConfig(
 logger = logging.getLogger("coursework_agent.app")
 
 
+def _validate_runtime_env() -> None:
+    state_backend = os.getenv("STATE_BACKEND", "memory").strip().lower()
+    if state_backend == "redis":
+        redis_url = (os.getenv("REDIS_URL") or "").strip()
+        redis_host = (os.getenv("REDIS_HOST") or "").strip()
+        if not redis_url and not redis_host:
+            raise RuntimeError(
+                "STATE_BACKEND=redis requires REDIS_URL or REDIS_HOST/REDIS_PORT in .env."
+            )
+    database_url = (os.getenv("DATABASE_URL") or "").strip()
+    postgres_host = (os.getenv("POSTGRES_HOST") or "").strip()
+    if not database_url and not postgres_host:
+        logger.warning(
+            "DATABASE_URL/POSTGRES_HOST not set: pgvector backend may be unavailable."
+        )
+
+
 def _build_deps(output_dir: str = "outputs", trace_emitter=None) -> RuntimeDeps:
+    _validate_runtime_env()
     return RuntimeDeps(
         llm_client=YandexLLMClient.from_env(),
         vector_store=InMemoryVectorStore(),
@@ -321,6 +340,7 @@ async def coursework_ws(websocket: WebSocket, session_id: str) -> None:
                             "report": result.get("report", {}),
                             "output_docx_path": result.get("output_docx_path", ""),
                             "pages_estimate": result.get("current_pages_estimate"),
+                            "preview_text": (result.get("chapter_text", "") or "")[:20000],
                         },
                     )
                 except asyncio.CancelledError:

@@ -50,6 +50,10 @@ class CourseworkState(TypedDict, total=False):
     section_texts: dict[str, str]
     generated_sections: list[str]
     volume_compliance: float
+    docx_quality_before: dict[str, Any]
+    docx_quality_after: dict[str, Any]
+    docx_issues: list[str]
+    docx_fixes_applied: list[str]
 
 
 class TraceEvent(TypedDict, total=False):

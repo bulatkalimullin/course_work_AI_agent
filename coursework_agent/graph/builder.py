@@ -16,7 +16,9 @@ from coursework_agent.nodes import (
     citation_formatter_node,
     collect_input_node,
     decompose_task_node,
+    docx_format_fix_node,
     docx_export_node,
+    docx_quality_audit_node,
     evidence_filter_node,
     fact_check_node,
     fallback_model_node,
@@ -133,6 +135,8 @@ def build_graph(deps: RuntimeDeps):
     graph.add_node("fallback_model", bind(fallback_model_node))
     graph.add_node("assemble_final", bind(assemble_final_node))
     graph.add_node("docx_export", bind(docx_export_node))
+    graph.add_node("docx_quality_audit", bind(docx_quality_audit_node))
+    graph.add_node("docx_format_fix", bind(docx_format_fix_node))
     graph.add_node("final_report", bind(final_report_node))
 
     graph.add_edge(START, "collect_input")
@@ -162,7 +166,9 @@ def build_graph(deps: RuntimeDeps):
     )
     graph.add_edge("fallback_model", "quality_score")
     graph.add_edge("assemble_final", "docx_export")
-    graph.add_edge("docx_export", "final_report")
+    graph.add_edge("docx_export", "docx_quality_audit")
+    graph.add_edge("docx_quality_audit", "docx_format_fix")
+    graph.add_edge("docx_format_fix", "final_report")
     graph.add_edge("final_report", END)
 
     return graph.compile()
