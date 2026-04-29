@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coursework Agent WebSocket</title>
+  <style>
+    body { margin: 0; font-family: Arial, sans-serif; background: #f3f4f6; color: #111827; }
+    .page { max-width: 1080px; margin: 0 auto; padding: 18px; }
+    .header { margin-bottom: 12px; }
+    .header h1 { margin: 0; font-size: 24px; }
+    .header p { margin: 6px 0 0; color: #6b7280; }
+    .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .panel {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .chat { height: 50vh; overflow: auto; }
+    .trace { height: 50vh; overflow: auto; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 10px; font-family: monospace; font-size: 12px; }
+    .field { margin-bottom: 8px; }
+    .field label { display: block; margin-bottom: 4px; font-size: 13px; color: #374151; }
+    .field input, .field textarea {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    .field textarea { min-height: 100px; resize: vertical; }
+    .controls { display: flex; gap: 8px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      background: #111827;
+      color: #fff;
+      font-weight: 600;
+      padding: 0 16px;
+      cursor: pointer;
+    }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    .hint { margin-top: 8px; color: #6b7280; font-size: 13px; }
+    .msg { margin-bottom: 10px; }
+    .bubble { border-radius: 10px; padding: 8px 10px; background: #eef2ff; white-space: pre-wrap; }
+    .status { margin-top: 8px; font-size: 13px; color: #1d4ed8; }
+    .docx { margin-top: 8px; font-size: 13px; color: #065f46; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="header">
+      <h1>Coursework Agent</h1>
+      <p>WebSocket full-trace: запуск графа, прогресс нод, retry/fallback, итоговый .docx</p>
+    </div>
+    <div class="layout">
+      <section class="panel">
+        <div class="field">
+          <label for="topicInput">Тема</label>
+          <input id="topicInput" value="Анализ систем очередей Kafka и NATS" />
+        </div>
+        <div class="field">
+          <label for="requirementsInput">Требования</label>
+          <textarea id="requirementsInput">Академический стиль, структура, аргументация, ссылки на источники.</textarea>
+        </div>
+        <div class="field">
+          <label for="formatInput">Формат вуза</label>
+          <input id="formatInput" value="ГОСТ" />
+        </div>
+        <div class="controls">
+          <div class="field" style="flex:1;">
+            <label for="pagesMinInput">Мин. страниц</label>
+            <input id="pagesMinInput" type="number" value="10" min="5" max="80" />
+          </div>
+          <div class="field" style="flex:1;">
+            <label for="pagesMaxInput">Макс. страниц</label>
+            <input id="pagesMaxInput" type="number" value="10" min="5" max="80" />
+          </div>
+        </div>
+        <div class="controls">
+          <button id="startBtn">Старт run</button>
+          <button id="cancelBtn">Отмена run</button>
+        </div>
+        <div id="statusBox" class="status">Статус: не запущено</div>
+        <div id="qualityBox" class="status">Quality: -</div>
+        <div id="volumeBox" class="status">Volume: -</div>
+        <div id="docxBox" class="docx">Docx: -</div>
+      </section>
+      <section class="panel">
+        <div id="chatBox" class="chat"></div>
+      </section>
+      <section class="panel" style="grid-column: 1 / -1;">
+        <div id="traceBox" class="trace"></div>
+      </section>
+    </div>
+    <div class="hint">Один активный run на сессию. Повторный старт получит rejected_active.</div>
+  </main>
+  <script>
+    const sessionId = localStorage.getItem("coursework_ws_session") || crypto.randomUUID();
+    localStorage.setItem("coursework_ws_session", sessionId);
+    const wsProtocol = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${wsProtocol}://${location.host}/ws/coursework/${sessionId}`);
+
+    const chatBox = document.getElementById("chatBox");
+    const traceBox = document.getElementById("traceBox");
+    const startBtn = document.getElementById("startBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const topicInput = document.getElementById("topicInput");
+    const requirementsInput = document.getElementById("requirementsInput");
+    const formatInput = document.getElementById("formatInput");
+    const pagesMinInput = document.getElementById("pagesMinInput");
+    const pagesMaxInput = document.getElementById("pagesMaxInput");
+    const statusBox = document.getElementById("statusBox");
+    const qualityBox = document.getElementById("qualityBox");
+    const volumeBox = document.getElementById("volumeBox");
+    const docxBox = document.getElementById("docxBox");
+    let activeRunId = "";
+
+    function addMessage(role, text) {
+      const row = document.createElement("div");
+      row.className = `msg ${role}`;
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+      row.appendChild(bubble);
+      chatBox.appendChild(row);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function addTrace(event) {
+      const line = document.createElement("div");
+      line.textContent = `${new Date().toLocaleTimeString()} | ${event.type} | ${JSON.stringify(event.payload || {})}`;
+      traceBox.appendChild(line);
+      traceBox.scrollTop = traceBox.scrollHeight;
+    }
+
+    ws.onopen = () => {
+      statusBox.textContent = "Статус: websocket connected";
+      addMessage("assistant", "WebSocket подключен. Можно запускать граф.");
+    };
+
+    ws.onmessage = (raw) => {
+      const event = JSON.parse(raw.data);
+      addTrace(event);
+      if (event.type === "run.accepted") {
+        activeRunId = event.run_id;
+        statusBox.textContent = `Статус: run ${activeRunId} запущен`;
+      } else if (event.type === "run.rejected_active") {
+        statusBox.textContent = "Статус: уже есть активный run";
+      } else if (event.type === "quality.updated") {
+        qualityBox.textContent = `Quality: ${event.payload.score}`;
+      } else if (event.type === "run.completed") {
+        statusBox.textContent = `Статус: run ${event.run_id} завершен`;
+        const path = event.payload.output_docx_path || "-";
+        docxBox.textContent = `Docx: ${path}`;
+        if (event.payload.pages_estimate !== undefined) {
+          volumeBox.textContent = `Volume: ${event.payload.pages_estimate} стр. (оценка)`;
+        }
+        addMessage("assistant", `Run завершен.\nDocx: ${path}`);
+      } else if (event.type === "run.failed") {
+        statusBox.textContent = `Статус: ошибка run ${event.run_id}`;
+        addMessage("assistant", `Ошибка: ${event.payload.error}`);
+      } else if (event.type === "run.cancelled") {
+        statusBox.textContent = "Статус: run отменен";
+      } else if (event.type === "node.started") {
+        addMessage("assistant", `Node start: ${event.node}`);
+      } else if (event.type === "trace.volume_progress") {
+        const p = event.payload || {};
+        volumeBox.textContent = `Volume: ${p.current_pages_estimate || 0}/${p.target_pages || "-"} стр.; chars ${p.current_chars || 0}/${p.target_chars || "-"}`;
+      }
+    };
+
+    ws.onclose = () => {
+      statusBox.textContent = "Статус: websocket disconnected";
+    };
+
+    startBtn.addEventListener("click", () => {
+      ws.send(JSON.stringify({
+        type: "run.start",
+        payload: {
+          topic: topicInput.value.trim(),
+          requirements: requirementsInput.value.trim(),
+          university_format: formatInput.value.trim(),
+          target_pages_min: Number(pagesMinInput.value || 10),
+          target_pages_max: Number(pagesMaxInput.value || 10),
+        }
+      }));
+    });
+
+    cancelBtn.addEventListener("click", () => {
+      ws.send(JSON.stringify({ type: "run.cancel", payload: { run_id: activeRunId } }));
+    });
+
+    addMessage("assistant", "Подготовь тему и нажми 'Старт run'.");
+  </script>
+</body>
+</html>

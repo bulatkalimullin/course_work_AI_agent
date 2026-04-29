@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+httpx
+python-dotenv
+langgraph
+python-multipart
+python-docx
+pytest
