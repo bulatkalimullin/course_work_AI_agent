@@ -18,7 +18,7 @@ class CourseworkState(TypedDict, total=False):
     thesis_draft: str
     chapter_text: str
     citations: list[str]
-    fact_check_notes: list[str]
+    fact_check_notes: list[str] 
     style_notes: list[str]
     anti_plagiarism_notes: list[str]
     quality_score: float
